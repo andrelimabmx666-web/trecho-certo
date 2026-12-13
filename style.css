@@ -1,0 +1,265 @@
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #eef3ef; color: #1b2620; font-family: Arial, Helvetica, sans-serif; }
+  .hidden { display: none !important; }
+  button { font: inherit; font-weight: bold; border: 0; border-radius: 12px; padding: 13px 14px; cursor: pointer; }
+  button:active { opacity: .8; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input, select { font: inherit; width: 100%; padding: 13px; border: 1px solid #b9c7be; border-radius: 12px; background: #fff; margin-bottom: 10px; }
+  label { display: block; font-size: 12px; font-weight: bold; color: #4b5a52; margin-bottom: 4px; }
+
+  .logo { width: 38px; height: 38px; border-radius: 10px; background: #d8efe0; color: #173a29; font-weight: bold; display: flex; align-items: center; justify-content: center; flex: none; }
+  .b-green { background: #1f7a4d; color: #fff; }
+  .b-light { background: #fff; color: #1f7a4d; border: 1px solid #c4d3c9; }
+  .b-red { background: #fff; color: #b3261e; border: 1px solid #e3c2bf; }
+  .msg { font-size: 13px; padding: 9px 11px; border-radius: 10px; background: #e6f0ea; color: #355244; margin-top: 8px; }
+  .msg.err { background: #fde7e5; color: #8c1d18; }
+  .msg.ok { background: #dff3e6; color: #14532d; }
+
+  /* LOGIN */
+  #loginScreen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #173a29; }
+  #loginScreen .box { background: #fff; border-radius: 18px; padding: 24px; width: 100%; max-width: 400px; }
+  #loginScreen .top { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+  #loginScreen h1 { margin: 0; font-size: 21px; }
+  #loginScreen .sub { margin: 0; font-size: 13px; color: #5b6b62; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .linkbtn { background: none; color: #1f7a4d; width: 100%; text-decoration: underline; font-weight: normal; margin-top: 4px; }
+
+  /* APP */
+  #topbar { position: sticky; top: 0; z-index: 1000; background: #173a29; color: #fff; display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  #topbar .t1 { font-weight: bold; font-size: 15px; letter-spacing: .5px; }
+  #topbar .t2 { font-size: 12px; opacity: .85; }
+  #topbar .grow { flex: 1; min-width: 0; }
+  #btnMyPos { background: #fff; color: #173a29; padding: 9px 11px; font-size: 13px; }
+  #map { height: 42vh; min-height: 260px; width: 100%; background: #dfe6e2; }
+  .mapnote { font-size: 12px; color: #5b6b62; padding: 6px 12px; background: #fff; border-bottom: 1px solid #d8e2db; }
+  main { padding: 12px; max-width: 700px; margin: 0 auto; padding-bottom: 40px; }
+  .card { background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 4px; font-size: 17px; }
+  .card .hint { margin: 0 0 10px; font-size: 13px; color: #5b6b62; }
+  .gps { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4b5a52; margin-bottom: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #e0a800; flex: none; }
+  .dot.ok { background: #1f9d55; }
+  .dot.bad { background: #c62828; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .stat { background: #eef3ef; border-radius: 12px; padding: 10px 12px; }
+  .stat small { display: block; font-size: 10px; letter-spacing: .8px; color: #5b6b62; font-weight: bold; }
+  .stat b { font-size: 22px; }
+  #followInfo { background: #e6eefc; color: #123b7a; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #followInfo button { background: #123b7a; color: #fff; padding: 6px 10px; font-size: 12px; }
+  #routeList { max-height: 260px; overflow-y: auto; margin-bottom: 10px; }
+  .ritem { border: 1px solid #d3dfd7; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
+  .ritem.sel { border-color: #1f7a4d; background: #e6f4ec; }
+  .ritem b { display: block; font-size: 15px; }
+  .ritem span { font-size: 12px; color: #5b6b62; }
+  .empty { font-size: 13px; color: #5b6b62; padding: 6px 0 10px; }
+  .warn { background: #fff4d6; color: #6b4d00; border-radius: 12px; padding: 12px; font-size: 12.5px; line-height: 1.4; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px; z-index: 5000; max-width: 92%; text-align: center; }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 15px;
+}
+
+.logo {
+    width: 100px;
+    height: 75px;
+    object-fit: contain;
+    border-radius: 10px;
+}
+/* ===== LOGIN MAIOR (colar no final do style.css) ===== */
+#loginScreen { padding: 4vw; }
+#loginScreen .box {
+  max-width: 900px;
+  width: 100%;
+  padding: 7vw 6vw;
+  border-radius: 24px;
+}
+#loginScreen .top { gap: 4vw; margin-bottom: 5vw; }
+#loginScreen .logo {
+  width: 22vw;
+  height: 17vw;
+  max-width: 140px;
+  max-height: 105px;
+  font-size: 5vw;
+}
+#loginScreen h1 { font-size: clamp(24px, 7vw, 56px); }
+#loginScreen .sub { font-size: clamp(14px, 3.8vw, 28px); }
+#loginScreen label {
+  font-size: clamp(14px, 4vw, 26px);
+  margin-bottom: 1.5vw;
+}
+#loginScreen input {
+  font-size: clamp(17px, 4.6vw, 30px);
+  padding: 3.8vw 3.5vw;
+  margin-bottom: 3.5vw;
+  border-radius: 14px;
+}
+#loginScreen button {
+  font-size: clamp(16px, 4.6vw, 30px);
+  padding: 3.8vw 2vw;
+  border-radius: 14px;
+}
+#loginScreen .row2 { gap: 3vw; margin-top: 1vw; }
+#loginScreen .linkbtn { font-size: clamp(14px, 4vw, 26px); margin-top: 3vw; }
+#loginScreen .msg { font-size: clamp(14px, 4vw, 26px); }
+/* ===== VISUAL PROFISSIONAL + BOTÕES MAIORES ===== */
+html, body { background: #e9f0ec; }
+
+/* Barra do topo */
+#topbar {
+  background: linear-gradient(135deg, #0f2f20, #1f7a4d);
+  padding: 10px 14px;
+  border-bottom: 3px solid #f2b705;
+  box-shadow: 0 3px 12px rgba(0,0,0,.25);
+}
+#topbar .logo,
+#loginScreen .logo {
+  background: url(images/icon-192.png) center/cover no-repeat;
+  font-size: 0;
+  color: transparent;
+  border-radius: 12px;
+}
+#topbar .logo { width: 48px; height: 48px; }
+#loginScreen .logo { width: 20vw; height: 20vw; max-width: 120px; max-height: 120px; }
+#topbar .t1 { font-size: 17px; }
+#topbar .t2 { font-size: 13px; }
+#appScreen #btnMyPos {
+  min-height: 46px;
+  font-size: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.25);
+}
+
+/* Mapa */
+#map { border-bottom: 3px solid #f2b705; }
+
+/* Cartões */
+main { padding: 14px; }
+.card {
+  border-radius: 20px;
+  padding: 18px;
+  border-top: 4px solid #1f7a4d;
+  box-shadow: 0 4px 16px rgba(23,58,41,.12);
+}
+.card h2 { font-size: 20px; color: #173a29; margin-bottom: 8px; }
+.card .hint { font-size: 14px; }
+.row2 { gap: 10px; }
+
+/* Distância e tempo */
+.gps { font-size: 14px; }
+.stat {
+  background: #eef5f0;
+  border-left: 4px solid #f2b705;
+  padding: 12px 14px;
+}
+.stat small { font-size: 11px; }
+.stat b { font-size: 28px; color: #173a29; }
+
+/* Botões maiores */
+#appScreen button {
+  min-height: 58px;
+  font-size: 17px;
+  border-radius: 14px;
+}
+#appScreen #btnStart,
+#appScreen #btnFinish {
+  min-height: 68px;
+  font-size: 18px;
+}
+#appScreen .b-green {
+  background: linear-gradient(180deg, #27a063, #1f7a4d);
+  box-shadow: 0 4px 10px rgba(31,122,77,.35);
+}
+#appScreen .b-light { border: 2px solid #1f7a4d; }
+#appScreen .b-red { border: 2px solid #b3261e; }
+#appScreen button:disabled { opacity: .4; box-shadow: none; }
+#appScreen #followInfo button {
+  min-height: 40px;
+  font-size: 14px;
+  padding: 8px 14px;
+}
+
+/* Campos */
+#appScreen input,
+#appScreen select {
+  font-size: 17px;
+  padding: 15px;
+  border: 2px solid #c4d3c9;
+  border-radius: 14px;
+}
+#appScreen input:focus,
+#appScreen select:focus {
+  outline: none;
+  border-color: #1f7a4d;
+  box-shadow: 0 0 0 4px rgba(31,122,77,.15);
+}
+#appScreen label { font-size: 13px; margin-bottom: 6px; }
+
+/* Rotas salvas e avisos */
+.ritem { padding: 14px; border-radius: 14px; border-width: 2px; }
+.ritem b { font-size: 16px; }
+.ritem.sel { box-shadow: 0 2px 8px rgba(31,122,77,.2); }
+.msg { font-size: 14px; padding: 11px 13px; }
+.warn {
+  border-left: 5px solid #f2b705;
+  font-size: 13.5px;
+  padding: 14px;
+}
+/* ===== AJUSTE: TAMANHOS MENORES ===== */
+#topbar { padding: 8px 12px; }
+#topbar .logo { width: 40px; height: 40px; }
+#topbar .t1 { font-size: 15px; }
+#topbar .t2 { font-size: 12px; }
+#appScreen #btnMyPos { min-height: 38px; font-size: 13px; padding: 8px 12px; }
+main { padding: 12px; }
+.card { padding: 14px; border-radius: 16px; }
+.card h2 { font-size: 17px; margin-bottom: 4px; }
+.card .hint { font-size: 13px; }
+.gps { font-size: 13px; }
+.stat { padding: 9px 12px; }
+.stat small { font-size: 10px; }
+.stat b { font-size: 22px; }
+#appScreen button { min-height: 46px; font-size: 15px; padding: 10px 8px; border-radius: 12px; }
+#appScreen #btnStart, #appScreen #btnFinish { min-height: 50px; font-size: 14px; }
+#appScreen input, #appScreen select { font-size: 15px; padding: 12px; }
+#appScreen label { font-size: 12px; margin-bottom: 4px; }
+.msg { font-size: 13px; padding: 9px 11px; }
+.warn { font-size: 12.5px; padding: 12px; }
+/* ===== MAPA MAIS BONITO ===== */
+#map {
+  position: relative;
+  z-index: 0;
+  width: calc(100% - 24px);
+  margin: 12px auto 6px;
+  height: 44vh;
+  min-height: 260px;
+  border: 3px solid #f2b705;
+  border-radius: 20px;
+  box-shadow: 0 6px 20px rgba(23,58,41,.25);
+  overflow: hidden;
+}
+.leaflet-tile-pane {
+  filter: saturate(1.35) contrast(1.06) brightness(1.03);
+}
+.mapnote {
+  background: transparent;
+  border: 0;
+  text-align: center;
+  font-size: 12px;
+  padding: 2px 12px 8px;
+}
+.leaflet-bar {
+  border: 0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 3px 10px rgba(0,0,0,.3) !important;
+  overflow: hidden;
+}
+.leaflet-bar a {
+  width: 40px !important;
+  height: 40px !important;
+  line-height: 40px !important;
+  font-size: 22px !important;
+  color: #173a29 !important;
+}

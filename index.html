@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/webp" href="imagens/Trecho_certo_2.webp">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#173a29">
+<title>Trecho Certo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+
+<!-- Estilo do bloco de créditos (aparece só uma vez) -->
+<style>
+.sobre-trecho {
+  background: linear-gradient(145deg, #061b38, #104578);
+  color: #ffffff;
+  padding: 30px 18px;
+  margin: 25px 12px;
+  border-radius: 20px;
+  text-align: center;
+  font-family: Arial, sans-serif;
+  box-shadow: 0 8px 25px rgba(0,0,0,.25);
+}
+.sobre-trecho .sobre-sub {
+  color: #b9d9f7;
+  font-size: 14px;
+}
+.sobre-trecho .sobre-linha {
+  border: 0;
+  border-top: 1px solid #527397;
+  margin: 22px 0;
+}
+.sobre-trecho .sobre-nome {
+  font-size: 22px;
+  font-weight: bold;
+  margin: 12px 0;
+}
+.sobre-trecho .sobre-dados {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+.sobre-trecho .sobre-dado {
+  flex: 1;
+  background: #164675;
+  padding: 15px 8px;
+  border-radius: 12px;
+}
+.sobre-trecho .sobre-rodape {
+  color: #b9d9f7;
+  font-size: 12px;
+  margin-top: 24px;
+}
+</style>
+</head>
+<body>
+
+<!-- ================= TELA DE LOGIN ================= -->
+<div id="loginScreen" class="hidden">
+  <div class="box">
+    <div class="top">
+      <div class="logo">TC</div>
+      <div>
+        <div class="brand">
+  <div>
+    <h1>Trecho Certo</h1>
+    <p class="sub">Rotas para veículos pesados</p>
+  </div>
+</div>
+      </div>
+    </div>
+    <label for="lgEmail">E-mail</label>
+    <input id="lgEmail" type="email" autocomplete="email" placeholder="seuemail@exemplo.com">
+    <label for="lgSenha">Senha</label>
+    <input id="lgSenha" type="password" autocomplete="current-password" placeholder="Mínimo 6 caracteres">
+    <div class="row2">
+      <button class="b-light" id="btnRegister">Criar conta</button>
+      <button class="b-green" id="btnLogin">Entrar</button>
+    </div>
+    <button class="linkbtn" id="btnForgot">Esqueci minha senha</button>
+    <div id="loginMsg" class="msg hidden"></div>
+  </div>
+</div>
+
+<!-- ================= TELA PRINCIPAL ================= -->
+<div id="appScreen" class="hidden">
+  <div id="topbar">
+    <div class="logo">TC</div>
+    <div class="grow">
+      <div class="t1">TRECHO CERTO</div>
+      <div class="t2">Rotas para veículos pesados</div>
+    </div>
+    <button id="btnMyPos">Minha posição</button>
+  </div>
+
+  <div id="map"></div>
+  <div class="mapnote">Mapa online · confira sempre as condições e restrições da via</div>
+
+  <main>
+    <!-- Gravação -->
+    <section class="card">
+      <div class="gps"><span id="gpsDot" class="dot"></span><span id="gpsText">Aguardando GPS</span></div>
+      <div class="stats">
+        <div class="stat"><small>DISTÂNCIA</small><b id="stDist">0,00 km</b></div>
+        <div class="stat"><small>TEMPO</small><b id="stTime">00:00:00</b></div>
+      </div>
+      <div id="followInfo" class="hidden">
+        <span id="followText"></span>
+        <button id="btnStopFollow">Parar</button>
+      </div>
+      <div class="row2" style="margin-bottom:10px">
+        <button class="b-green" id="btnStart">● Iniciar gravação</button>
+        <button class="b-light" id="btnFinish" disabled>■ Finalizar</button>
+      </div>
+      <label for="routeName">Nome da rota</label>
+      <input id="routeName" type="text" maxlength="80" placeholder="Ex.: Base até cliente">
+      <button class="b-light" id="btnSave" style="width:100%" disabled>Salvar rota</button>
+    </section>
+
+    <!-- Rotas salvas -->
+    <section class="card">
+      <h2>Rotas salvas</h2>
+      <div id="routeList"></div>
+      <label for="openMode">Modo ao abrir uma rota</label>
+      <select id="openMode">
+        <option value="seguir">Seguir trajeto gravado</option>
+        <option value="ver">Apenas visualizar</option>
+      </select>
+      <div class="row2">
+        <button class="b-green" id="btnOpen" disabled>Abrir rota</button>
+        <button class="b-red" id="btnDelete" disabled>Excluir</button>
+      </div>
+      <div id="routesMsg" class="msg">Selecione uma rota salva para visualizar.</div>
+    </section>
+
+    <!-- Conta / nuvem (o login já foi feito, só resta sincronizar e sair) -->
+    <section class="card">
+      <h2>Sincronização na nuvem</h2>
+      <p class="hint" id="accountInfo"></p>
+      <div class="row2">
+        <button class="b-green" id="btnSync">Sincronizar rotas</button>
+        <button class="b-light" id="btnLogout">Sair</button>
+      </div>
+      <div id="cloudMsg" class="msg hidden"></div>
+    </section>
+
+    <div class="warn">
+      <b>Atenção:</b> esta versão é um protótipo. Não verifica altura de pontes, peso por eixo, largura, comprimento, cargas perigosas, pedágios ou proibições para caminhões. Não use como navegador principal nem substitua placas e orientação profissional.
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<!-- ================= CRÉDITOS (UMA ÚNICA VEZ) ================= -->
+<section class="sobre-trecho">
+  <div style="font-size:42px;">🚛</div>
+
+  <h2 style="font-size:27px; margin:10px 0;">
+    TRECHO CERTO
+  </h2>
+
+  <p class="sobre-sub">
+    Rotas para veículos pesados
+  </p>
+
+  <p style="color:#b9d9f7; font-weight:bold;">
+    DESENVOLVIDO NO BRASIL
+  </p>
+
+  <hr class="sobre-linha">
+
+  <p class="sobre-sub">
+    DESENVOLVEDOR E CRIADOR
+  </p>
+
+  <div class="sobre-nome">
+    André dos Santos Lima
+  </div>
+
+  <p class="sobre-sub">
+    Idealizador e desenvolvedor do Trecho Certo.
+  </p>
+
+  <hr class="sobre-linha">
+
+  <div class="sobre-dados">
+    <div class="sobre-dado">
+      <p class="sobre-sub">ANO DE DESENVOLVIMENTO</p>
+      <strong style="font-size:26px;">2026</strong>
+    </div>
+
+    <div class="sobre-dado">
+      <p class="sobre-sub">DATA DE DESENVOLVIMENTO</p>
+      <strong style="font-size:20px;">11/12/2026</strong>
+    </div>
+  </div>
+
+  <p class="sobre-rodape">
+    © 2026 Trecho Certo. Todos os direitos reservados.
+  </p>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>

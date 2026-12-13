@@ -1,0 +1,49 @@
+TRECHO CERTO V2 — COMO ABRIR NO SPCK
+
+1) Extraia o ZIP no celular.
+2) No SPCK, crie/abra uma pasta de projeto e importe os quatro arquivos:
+   index.html, style.css, app.js e LEIA-ME.txt.
+3) Abra app.js e localize CONFIG no começo do arquivo.
+4) Troque:
+   SUPABASE_URL: "COLE_AQUI_O_PROJECT_URL"
+   pelo Project URL do Supabase.
+5) Troque:
+   SUPABASE_ANON_KEY: "COLE_AQUI_A_CHAVE_PUBLICA"
+   pela Publishable key (sb_publishable_...) do Supabase.
+   Use apenas a chave pública. NUNCA coloque service_role ou secret key no aplicativo.
+6) Salve os arquivos e execute index.html no SPCK.
+
+SQL da tabela (já criado no projeto, não precisa executar novamente se as políticas já estão prontas):
+
+create table if not exists public.saved_routes (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  points jsonb not null,
+  meters double precision not null default 0,
+  saved_at timestamptz not null default now()
+);
+
+alter table public.saved_routes enable row level security;
+
+drop policy if exists "Users can read own routes" on public.saved_routes;
+drop policy if exists "Users can insert own routes" on public.saved_routes;
+drop policy if exists "Users can update own routes" on public.saved_routes;
+drop policy if exists "Users can delete own routes" on public.saved_routes;
+
+create policy "Users can read own routes" on public.saved_routes
+for select using (auth.uid() = user_id);
+create policy "Users can insert own routes" on public.saved_routes
+for insert with check (auth.uid() = user_id);
+create policy "Users can update own routes" on public.saved_routes
+for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "Users can delete own routes" on public.saved_routes
+for delete using (auth.uid() = user_id);
+
+IMPORTANTE SOBRE O PROTÓTIPO
+- O mapa e a busca de posição precisam de internet e de permissão de localização.
+- A geolocalização pode não funcionar na prévia local do editor. Teste em uma origem HTTPS.
+- O modo "Seguir trajeto gravado" desenha a linha salva e não recalcula caminhos.
+- A orientação por voz é experimental e não substitui navegação profissional.
+- Este protótipo NÃO considera altura de pontes, peso por eixo, largura/comprimento do caminhão, cargas perigosas, pedágios ou restrições de caminhões. Não use como navegador principal em viagens reais.
+- Rotas locais ficam no armazenamento do navegador. Sincronização cloud requer configuração do Supabase e login.
