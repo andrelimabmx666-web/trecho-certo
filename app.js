@@ -1,13 +1,8 @@
 (function () {
 "use strict";
 
-/* =====================================================================
-   COLE AQUI OS DADOS DO SEU PROJETO SUPABASE
-   (Supabase > Project Settings > API)
-   ===================================================================== */
 var SUPABASE_URL = "https://atyzxnbpxszpaeommbdc.supabase.co";
 var SUPABASE_KEY = "sb_publishable_w4FgEPdRAJyHXkSK34A52w_4gMLDGYE";
-/* ===================================================================== */
 
 function $(id) { return document.getElementById(id); }
 
@@ -128,6 +123,10 @@ var routes = [];      // rotas salvas (cópia local)
 var selectedId = null;
 var syncing = false;
 
+var destLayers = [];  // rota até o endereço digitado
+var chosenDest = null; // destino escolhido numa sugestão
+var sugTimer = null, sugSeq = 0;
+
 /* ---------------- sessão (entrar / sair da tela) ---------------- */
 function applySession(session) {
   var user = session && session.user ? session.user : null;
@@ -135,8 +134,8 @@ function applySession(session) {
     if (currentUid === user.id) return;
     currentUid = user.id;
     currentEmail = user.email || "";
-    $("loginScreen").classList.add("hidden");   // a tela de login SAI
-    $("appScreen").classList.remove("hidden");  // fica só a tela principal
+    $("loginScreen").classList.add("hidden");
+    $("appScreen").classList.remove("hidden");
     $("accountInfo").textContent = "Conectado. Suas rotas são salvas na sua conta.";
     $("lgSenha").value = "";
     loginMsg("");
@@ -155,6 +154,7 @@ function applySession(session) {
     points = []; distM = 0; durS = 0;
     if (recLine) recLine.setLatLngs([]);
     clearGuide();
+    clearDest();
     routes = []; selectedId = null;
     $("appScreen").classList.add("hidden");
     $("loginScreen").classList.remove("hidden");
@@ -406,6 +406,148 @@ $("btnSave").onclick = function () {
   syncRoutes(false);
 };
 
+/* ---------------- BUSCAR ENDEREÇO (barra + sugestões) ---------------- */
+function clearDest() {
+  if (map) { for (var i = 0; i < destLayers.length; i++) map.removeLayer(destLayers[i]); }
+  destLayers = [];
+  chosenDest = null;
+  var info = $("destInfo");
+  if (info) { info.classList.add("hidden"); info.textContent = ""; }
+}
+
+function hideSuggestions() { $("sugList").innerHTML = ""; }
+
+$("searchBar").onclick = function () {
+  var painel = $("searchPanel");
+  if (painel.classList.contains("hidden")) {
+    painel.classList.remove("hidden");
+    $("destInput").focus();
+  } else {
+    painel.classList.add("hidden");
+    hideSuggestions();
+  }
+  if (map) setTimeout(function () { map.invalidateSize(); }, 200);
+};
+
+$("btnDestClear").onclick = function () {
+  clearDest();
+  hideSuggestions();
+  $("destInput").value = "";
+  setMsg("destMsg", "");
+};
+
+function viewbox() {
+  if (!lastLL) return "";
+  var d = 0.5;
+  return "&viewbox=" + (lastLL[1] - d) + "," + (lastLL[0] + d) + "," + (lastLL[1] + d) + "," + (lastLL[0] - d);
+}
+
+function buscarSugestoes(q) {
+  var minha = ++sugSeq;
+  var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=0&countrycodes=br&accept-language=pt-BR" + viewbox() + "&q=" + encodeURIComponent(q);
+  fetch(url).then(function (r) {
+    if (!r.ok) throw new Error("busca");
+    return r.json();
+  }).then(function (res) {
+    if (minha !== sugSeq) return;
+    var box = $("sugList");
+    if (!res || !res.length) {
+      box.innerHTML = '<div class="empty">Nenhuma sugestão. Tente rua, número e cidade.</div>';
+      return;
+    }
+    var html = "";
+    for (var i = 0; i < res.length; i++) {
+      var nome = res[i].display_name || "";
+      var partes = nome.split(", ");
+      var titulo = partes.slice(0, 2).join(", ");
+      var resto = partes.slice(2, 5).join(", ");
+      html += '<div class="sug" data-lat="' + esc(res[i].lat) + '" data-lon="' + esc(res[i].lon) + '" data-nome="' + esc(nome) + '">' +
+        esc(titulo) + '<small>' + esc(resto) + '</small></div>';
+    }
+    box.innerHTML = html;
+  }).catch(function () {
+    if (minha !== sugSeq) return;
+    $("sugList").innerHTML = '<div class="empty">Sem internet para buscar sugestões.</div>';
+  });
+}
+
+$("destInput").addEventListener("input", function () {
+  chosenDest = null;
+  var q = this.value.trim();
+  clearTimeout(sugTimer);
+  if (q.length < 3) { hideSuggestions(); return; }
+  sugTimer = setTimeout(function () { buscarSugestoes(q); }, 700);
+});
+
+$("sugList").addEventListener("click", function (ev) {
+  var el = ev.target;
+  while (el && el !== this && !(el.getAttribute && el.getAttribute("data-lat"))) el = el.parentNode;
+  if (!el || el === this) return;
+  chosenDest = {
+    ll: [parseFloat(el.getAttribute("data-lat")), parseFloat(el.getAttribute("data-lon"))],
+    nome: el.getAttribute("data-nome")
+  };
+  $("destInput").value = chosenDest.nome.split(", ").slice(0, 3).join(", ");
+  hideSuggestions();
+  tracarRota(chosenDest.ll, chosenDest.nome);
+});
+
+function tracarRota(dest, nomeLocal) {
+  if (!lastLL) { setMsg("destMsg", "Ainda sem sinal de GPS. Aguarde o ponto azul aparecer no mapa.", "err"); return; }
+  if (!map) return;
+  var origem = lastLL.slice();
+  setMsg("destMsg", "Traçando o caminho...", "");
+  var rotaUrl = "https://router.project-osrm.org/route/v1/driving/" +
+    origem[1] + "," + origem[0] + ";" + dest[1] + "," + dest[0] +
+    "?overview=full&geometries=geojson";
+  fetch(rotaUrl).then(function (r) {
+    if (!r.ok) throw new Error("rota");
+    return r.json();
+  }).then(function (data) {
+    if (!data || !data.routes || !data.routes.length) {
+      setMsg("destMsg", "Não foi possível traçar o caminho até esse endereço.", "err");
+      return;
+    }
+    var rota = data.routes[0];
+    var pts = rota.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+    clearDest();
+    chosenDest = { ll: dest, nome: nomeLocal };
+    var linha = L.polyline(pts, { color: "#d32f2f", weight: 7, opacity: 0.9 }).addTo(map);
+    var fim = L.circleMarker(dest, { radius: 9, color: "#fff", weight: 3, fillColor: "#d32f2f", fillOpacity: 1 }).addTo(map).bindTooltip("Destino");
+    destLayers = [linha, fim];
+    seguirGps = false;
+    map.fitBounds(linha.getBounds(), { padding: [30, 30] });
+    var info = $("destInfo");
+    info.textContent = "Destino: " + nomeLocal.split(", ").slice(0, 3).join(", ") + " · " + fmtKm(rota.distance) + " · cerca de " + Math.round(rota.duration / 60) + " min (caminho de carro)";
+    info.classList.remove("hidden");
+    setMsg("destMsg", "Rota traçada em vermelho. Confira sempre as placas e as restrições da via.", "ok");
+    window.scrollTo(0, 0);
+  }).catch(function () {
+    setMsg("destMsg", "Sem internet ou serviço indisponível. Tente de novo em instantes.", "err");
+  });
+}
+
+$("btnDestGo").onclick = function () {
+  if (chosenDest) { hideSuggestions(); tracarRota(chosenDest.ll, chosenDest.nome); return; }
+  var q = $("destInput").value.trim();
+  if (!q) { setMsg("destMsg", "Digite um endereço.", "err"); return; }
+  setMsg("destMsg", "Procurando o endereço...", "");
+  var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&accept-language=pt-BR" + viewbox() + "&q=" + encodeURIComponent(q);
+  fetch(url).then(function (r) {
+    if (!r.ok) throw new Error("busca");
+    return r.json();
+  }).then(function (res) {
+    if (!res || !res.length) {
+      setMsg("destMsg", "Endereço não encontrado. Tente com rua, número e cidade.", "err");
+      return;
+    }
+    hideSuggestions();
+    tracarRota([parseFloat(res[0].lat), parseFloat(res[0].lon)], res[0].display_name || q);
+  }).catch(function () {
+    setMsg("destMsg", "Sem internet ou serviço indisponível. Tente de novo em instantes.", "err");
+  });
+};
+
 /* ---------------- rotas salvas (local + nuvem) ---------------- */
 function routesKey() { return "tc_rotas_" + currentUid; }
 function loadLocalRoutes() {
@@ -560,7 +702,6 @@ function syncRoutes(silent) {
         });
       }
     });
-    // remove cópias locais que foram excluídas em outro aparelho
     routes = routes.filter(function (r) { return !r.cid || cloudIds[r.cid]; });
     if (selectedId && !findRoute(selectedId)) selectedId = null;
     sortRoutes();
