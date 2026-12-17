@@ -122,6 +122,7 @@ var watchId = null, lastLL = null, firstFix = true, wakeLock = null;
 var state = "idle";   // idle | recording | finished
 var points = [], distM = 0, startTs = 0, durS = 0, timerId = null, lastDraftMs = 0;
 var MIN_STEP_M = 5, MAX_ACC_M = 50;
+var seguirGps = true; // false quando você arrasta o mapa
 
 var routes = [];      // rotas salvas (cópia local)
 var selectedId = null;
@@ -136,7 +137,7 @@ function applySession(session) {
     currentEmail = user.email || "";
     $("loginScreen").classList.add("hidden");   // a tela de login SAI
     $("appScreen").classList.remove("hidden");  // fica só a tela principal
-    $("accountInfo").textContent = "Conectado como " + currentEmail + ". Suas rotas são salvas na sua conta.";
+    $("accountInfo").textContent = "Conectado. Suas rotas são salvas na sua conta.";
     $("lgSenha").value = "";
     loginMsg("");
     initMap();
@@ -182,10 +183,12 @@ function initMap() {
     maxZoom: 19, attribution: "&copy; OpenStreetMap"
   }).addTo(map);
   recLine = L.polyline([], { color: "#c62828", weight: 6, opacity: 0.9 }).addTo(map);
+  map.on("dragstart", function () { seguirGps = false; });
   setTimeout(function () { map.invalidateSize(); }, 200);
 }
 
 $("btnMyPos").onclick = function () {
+  seguirGps = true;
   if (!map) return;
   if (lastLL) map.setView(lastLL, Math.max(map.getZoom(), 16));
   else toast("Ainda sem sinal de GPS.");
@@ -235,7 +238,7 @@ function onPos(pos) {
     accCircle.setLatLng(ll);
     accCircle.setRadius(acc);
   }
-  if (firstFix && !guidePts) { map.setView(ll, 17); }
+  if (firstFix && !guidePts && seguirGps) { map.setView(ll, 17); }
   firstFix = false;
 
   if (state === "recording") {
@@ -249,7 +252,7 @@ function onPos(pos) {
       }
       $("stDist").textContent = fmtKm(distM);
     }
-    map.panTo(ll);
+    if (seguirGps) map.panTo(ll);
   } else {
     setGps("GPS ok · precisão ~" + Math.round(acc) + " m", "ok");
   }
@@ -259,7 +262,7 @@ function onPos(pos) {
     if (md !== null) {
       $("followText").textContent = "Seguindo: " + guideName + " · a " + Math.round(md) + " m do trajeto";
     }
-    if (state !== "recording") map.panTo(ll);
+    if (state !== "recording" && seguirGps) map.panTo(ll);
   }
 }
 
@@ -350,6 +353,7 @@ function resetTrack() {
 }
 
 $("btnStart").onclick = function () {
+  seguirGps = true;
   if (state === "finished" && !confirm("Existe uma rota finalizada que ainda não foi salva. Descartá-la e iniciar uma nova?")) return;
   resetTrack();
   state = "recording";
@@ -481,6 +485,7 @@ $("btnOpen").onclick = function () {
   guidePts = r.pts;
   guideName = r.nome;
   followActive = follow;
+  seguirGps = follow;
   map.fitBounds(line.getBounds(), { padding: [30, 30] });
   if (follow) {
     $("followText").textContent = "Seguindo: " + r.nome;
