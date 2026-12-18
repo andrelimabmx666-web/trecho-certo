@@ -118,14 +118,15 @@ var state = "idle";   // idle | recording | finished
 var points = [], distM = 0, startTs = 0, durS = 0, timerId = null, lastDraftMs = 0;
 var MIN_STEP_M = 5, MAX_ACC_M = 50;
 var seguirGps = true; // false quando você arrasta o mapa
+var hiddenAt = 0;     // quando a tela foi para segundo plano
 
 var routes = [];      // rotas salvas (cópia local)
 var selectedId = null;
 var syncing = false;
 
-var destLayers = [];  // rota até o endereço digitado
+var destLayers = [];  // pino + rota até o endereço digitado
 var chosenDest = null; // destino escolhido numa sugestão
-var sugTimer = null, sugSeq = 0;
+var sugTimer = null, sugSeq = 0, rotaSeq = 0;
 
 /* ---------------- sessão (entrar / sair da tela) ---------------- */
 function applySession(session) {
@@ -209,6 +210,17 @@ function startGps() {
 function stopGps() {
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
 }
+/* reinicia o GPS (o navegador costuma pausá-lo em segundo plano) */
+function restartGps() {
+  if (!currentUid) return;
+  stopGps();
+  startGps();
+  try {
+    navigator.geolocation.getCurrentPosition(onPos, function () {}, {
+      enableHighAccuracy: true, maximumAge: 0, timeout: 15000
+    });
+  } catch (e) {}
+}
 function onPosErr(err) {
   if (err.code === 1) setGps("Permissão de localização negada. Libere o GPS para este site.", "bad");
   else if (err.code === 2) setGps("Posição indisponível. Vá para um local aberto.", "bad");
@@ -229,6 +241,7 @@ function onPos(pos) {
   var lat = pos.coords.latitude, lng = pos.coords.longitude, acc = pos.coords.accuracy || 0;
   var ll = [lat, lng];
   lastLL = ll;
+  if (!map) return;
 
   if (!meMarker) {
     meMarker = L.circleMarker(ll, { radius: 9, color: "#fff", weight: 3, fillColor: "#1565c0", fillOpacity: 1 }).addTo(map);
@@ -238,7 +251,7 @@ function onPos(pos) {
     accCircle.setLatLng(ll);
     accCircle.setRadius(acc);
   }
-  if (firstFix && !guidePts && seguirGps) { map.setView(ll, 17); }
+  if (firstFix && !guidePts && !destLayers.length && seguirGps) { map.setView(ll, 17); }
   firstFix = false;
 
   if (state === "recording") {
@@ -247,8 +260,13 @@ function onPos(pos) {
       if (points.length === 0) {
         addPoint(ll);
       } else {
-        var d = haversine(points[points.length - 1], ll);
-        if (d >= MIN_STEP_M) { distM += d; addPoint(ll); }
+        var anterior = points[points.length - 1];
+        var d = haversine(anterior, ll);
+        if (d >= MIN_STEP_M) {
+          distM += d;
+          var novo = addPoint(ll);
+          if (d >= GAP_M) preencherLacuna(anterior, novo, d);
+        }
       }
       $("stDist").textContent = fmtKm(distM);
     }
@@ -267,25 +285,75 @@ function onPos(pos) {
 }
 
 function addPoint(ll) {
-  points.push([Math.round(ll[0] * 1e6) / 1e6, Math.round(ll[1] * 1e6) / 1e6]);
+  var p = [Math.round(ll[0] * 1e6) / 1e6, Math.round(ll[1] * 1e6) / 1e6];
+  points.push(p);
   recLine.addLatLng(ll);
   var now = Date.now();
   if (now - lastDraftMs > 3000) { saveDraft(); lastDraftMs = now; }
+  return p;
+}
+
+/* Se o GPS ficou parado (segundo plano) e voltou longe do último ponto,
+   completa o buraco seguindo as ruas em vez de ligar em linha reta. */
+var GAP_M = 200;
+function preencherLacuna(anterior, novo, retaM) {
+  var url = "https://router.project-osrm.org/route/v1/driving/" +
+    anterior[1] + "," + anterior[0] + ";" + novo[1] + "," + novo[0] +
+    "?overview=full&geometries=geojson";
+  fetch(url).then(function (r) {
+    if (!r.ok) throw new Error("rota");
+    return r.json();
+  }).then(function (data) {
+    if (!data || !data.routes || !data.routes.length) return;
+    var rota = data.routes[0];
+    if (rota.distance > retaM * 3 + 500) return; // desvio absurdo: mantém a linha reta
+    var idx = points.indexOf(novo);
+    if (idx < 1 || points[idx - 1] !== anterior) return;
+    var meio = rota.geometry.coordinates.map(function (c) {
+      return [Math.round(c[1] * 1e6) / 1e6, Math.round(c[0] * 1e6) / 1e6];
+    }).slice(1, -1);
+    if (!meio.length) return;
+    Array.prototype.splice.apply(points, [idx, 0].concat(meio));
+    distM += rota.distance - retaM;
+    recLine.setLatLngs(points);
+    $("stDist").textContent = fmtKm(distM);
+    saveDraft();
+  }).catch(function () {});
 }
 
 /* ---------------- tela ligada ---------------- */
 function keepAwake() {
   try {
     if ("wakeLock" in navigator) {
-      navigator.wakeLock.request("screen").then(function (w) { wakeLock = w; }).catch(function () {});
+      navigator.wakeLock.request("screen").then(function (w) {
+        wakeLock = w;
+        w.addEventListener("release", function () { if (wakeLock === w) wakeLock = null; });
+      }).catch(function () {});
     }
   } catch (e) {}
 }
 function releaseAwake() {
   try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch (e) {}
 }
+
+/* Ao sair do app (segundo plano) guarda tudo; ao voltar, religa tela e GPS. */
 document.addEventListener("visibilitychange", function () {
-  if (document.visibilityState === "visible" && state === "recording") keepAwake();
+  if (document.visibilityState === "hidden") {
+    hiddenAt = Date.now();
+    if (state === "recording" || state === "finished") saveDraft();
+  } else {
+    if (state === "recording") {
+      keepAwake();
+      if (hiddenAt && Date.now() - hiddenAt > 30000) {
+        toast("O navegador pausou o GPS com o app em segundo plano. Mantenha a tela ligada e o app aberto para não cortar o trajeto.", 6000);
+      }
+    }
+    hiddenAt = 0;
+    restartGps();
+  }
+});
+window.addEventListener("pagehide", function () {
+  if (state === "recording" || state === "finished") saveDraft();
 });
 
 /* ---------------- rascunho local ---------------- */
@@ -293,31 +361,42 @@ function draftKey() { return "tc_rascunho_" + currentUid; }
 function saveDraft() {
   if (!currentUid) return;
   try {
-    localStorage.setItem(draftKey(), JSON.stringify({ points: points, distM: distM, startTs: startTs, durS: durS, state: state }));
+    localStorage.setItem(draftKey(), JSON.stringify({
+      points: points, distM: distM, startTs: startTs, durS: durS, state: state, savedAt: Date.now()
+    }));
   } catch (e) {}
 }
 function clearDraft() {
   try { localStorage.removeItem(draftKey()); } catch (e) {}
 }
+/* Retoma sozinho (sem perguntar) quando o rascunho é recente. */
 function checkDraft() {
   var d = null;
   try { d = JSON.parse(localStorage.getItem(draftKey()) || "null"); } catch (e) {}
   if (!d || !d.points || d.points.length < 2) return;
-  var txt = d.state === "finished"
-    ? "Há uma rota finalizada e ainda não salva (" + fmtKm(d.distM) + "). Deseja recuperá-la para salvar?"
-    : "Há uma gravação não finalizada (" + fmtKm(d.distM) + "). Deseja continuar de onde parou?";
-  if (!confirm(txt)) { clearDraft(); return; }
+
+  var recente = d.savedAt && (Date.now() - d.savedAt) < 6 * 3600 * 1000;
+  if (!recente) {
+    var txt = d.state === "finished"
+      ? "Há uma rota finalizada e ainda não salva (" + fmtKm(d.distM) + "). Deseja recuperá-la para salvar?"
+      : "Há uma gravação antiga não finalizada (" + fmtKm(d.distM) + "). Deseja continuar de onde parou?";
+    if (!confirm(txt)) { clearDraft(); return; }
+  }
+
   points = d.points; distM = d.distM; startTs = d.startTs; durS = d.durS || 0;
   recLine.setLatLngs(points);
   $("stDist").textContent = fmtKm(distM);
   try { map.fitBounds(recLine.getBounds(), { padding: [30, 30] }); } catch (e) {}
+  seguirGps = true;
   if (d.state === "finished") {
     state = "finished";
     $("stTime").textContent = fmtTime(durS);
+    if (recente) toast("Rota finalizada recuperada. Dê um nome e salve.", 4000);
   } else {
     state = "recording";
     startTimer();
     keepAwake();
+    if (recente) toast("Gravação retomada de onde parou.", 4000);
   }
   updateButtons();
 }
@@ -363,6 +442,7 @@ $("btnStart").onclick = function () {
   keepAwake();
   startGps();
   updateButtons();
+  saveDraft();
   toast("Gravação iniciada");
 };
 
@@ -406,8 +486,9 @@ $("btnSave").onclick = function () {
   syncRoutes(false);
 };
 
-/* ---------------- BUSCAR ENDEREÇO (barra + sugestões) ---------------- */
+/* ---------------- BUSCAR ENDEREÇO (barra no topo + sugestões) ---------------- */
 function clearDest() {
+  rotaSeq++;
   if (map) { for (var i = 0; i < destLayers.length; i++) map.removeLayer(destLayers[i]); }
   destLayers = [];
   chosenDest = null;
@@ -417,17 +498,29 @@ function clearDest() {
 
 function hideSuggestions() { $("sugList").innerHTML = ""; }
 
-$("searchBar").onclick = function () {
-  var painel = $("searchPanel");
-  if (painel.classList.contains("hidden")) {
-    painel.classList.remove("hidden");
-    $("destInput").focus();
-  } else {
-    painel.classList.add("hidden");
-    hideSuggestions();
-  }
-  if (map) setTimeout(function () { map.invalidateSize(); }, 200);
-};
+function pinIcon() {
+  return L.divIcon({
+    className: "pin-wrap",
+    html: '<div class="pin"></div>',
+    iconSize: [30, 30],
+    iconAnchor: [15, 28]
+  });
+}
+
+function nomeCurto(nome) { return String(nome).split(", ").slice(0, 3).join(", "); }
+
+/* marca o destino no mapa na hora (mesmo sem GPS ou sem internet para a rota) */
+function marcarDestino(dest, nome) {
+  clearDest();
+  var pino = L.marker(dest, { icon: pinIcon() }).addTo(map).bindTooltip(nomeCurto(nome));
+  destLayers = [pino];
+  chosenDest = { ll: dest, nome: nome };
+  seguirGps = false;
+  map.setView(dest, 16);
+  var info = $("destInfo");
+  info.textContent = "Destino: " + nomeCurto(nome);
+  info.classList.remove("hidden");
+}
 
 $("btnDestClear").onclick = function () {
   clearDest();
@@ -435,6 +528,20 @@ $("btnDestClear").onclick = function () {
   $("destInput").value = "";
   setMsg("destMsg", "");
 };
+
+$("destInput").addEventListener("keydown", function (ev) {
+  if (ev.key === "Enter" || ev.keyCode === 13) {
+    ev.preventDefault();
+    clearTimeout(sugTimer);
+    $("btnDestGo").onclick();
+    this.blur();
+  }
+});
+
+document.addEventListener("click", function (ev) {
+  var barra = $("searchBar");
+  if (barra && !barra.contains(ev.target)) hideSuggestions();
+});
 
 function viewbox() {
   if (!lastLL) return "";
@@ -483,20 +590,23 @@ $("sugList").addEventListener("click", function (ev) {
   var el = ev.target;
   while (el && el !== this && !(el.getAttribute && el.getAttribute("data-lat"))) el = el.parentNode;
   if (!el || el === this) return;
-  chosenDest = {
-    ll: [parseFloat(el.getAttribute("data-lat")), parseFloat(el.getAttribute("data-lon"))],
-    nome: el.getAttribute("data-nome")
-  };
-  $("destInput").value = chosenDest.nome.split(", ").slice(0, 3).join(", ");
+  var ll = [parseFloat(el.getAttribute("data-lat")), parseFloat(el.getAttribute("data-lon"))];
+  var nome = el.getAttribute("data-nome");
+  $("destInput").value = nomeCurto(nome);
   hideSuggestions();
-  tracarRota(chosenDest.ll, chosenDest.nome);
+  tracarRota(ll, nome);
 });
 
 function tracarRota(dest, nomeLocal) {
-  if (!lastLL) { setMsg("destMsg", "Ainda sem sinal de GPS. Aguarde o ponto azul aparecer no mapa.", "err"); return; }
   if (!map) return;
+  marcarDestino(dest, nomeLocal);
+  if (!lastLL) {
+    setMsg("destMsg", "Destino marcado no mapa. Aguarde o ponto azul (GPS) aparecer para traçar o caminho.", "err");
+    return;
+  }
   var origem = lastLL.slice();
-  setMsg("destMsg", "Traçando o caminho...", "");
+  var meu = ++rotaSeq;
+  setMsg("destMsg", "Traçando o melhor caminho...", "");
   var rotaUrl = "https://router.project-osrm.org/route/v1/driving/" +
     origem[1] + "," + origem[0] + ";" + dest[1] + "," + dest[0] +
     "?overview=full&geometries=geojson";
@@ -504,26 +614,25 @@ function tracarRota(dest, nomeLocal) {
     if (!r.ok) throw new Error("rota");
     return r.json();
   }).then(function (data) {
+    if (meu !== rotaSeq) return; // o usuário limpou ou escolheu outro destino
     if (!data || !data.routes || !data.routes.length) {
-      setMsg("destMsg", "Não foi possível traçar o caminho até esse endereço.", "err");
+      setMsg("destMsg", "O destino está marcado, mas não foi possível traçar o caminho até lá.", "err");
       return;
     }
     var rota = data.routes[0];
     var pts = rota.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
-    clearDest();
-    chosenDest = { ll: dest, nome: nomeLocal };
     var linha = L.polyline(pts, { color: "#d32f2f", weight: 7, opacity: 0.9 }).addTo(map);
-    var fim = L.circleMarker(dest, { radius: 9, color: "#fff", weight: 3, fillColor: "#d32f2f", fillOpacity: 1 }).addTo(map).bindTooltip("Destino");
-    destLayers = [linha, fim];
+    destLayers.push(linha);
     seguirGps = false;
-    map.fitBounds(linha.getBounds(), { padding: [30, 30] });
+    map.fitBounds(linha.getBounds(), { padding: [40, 40] });
     var info = $("destInfo");
-    info.textContent = "Destino: " + nomeLocal.split(", ").slice(0, 3).join(", ") + " · " + fmtKm(rota.distance) + " · cerca de " + Math.round(rota.duration / 60) + " min (caminho de carro)";
+    info.textContent = "Destino: " + nomeCurto(nomeLocal) + " · " + fmtKm(rota.distance) + " · cerca de " + Math.round(rota.duration / 60) + " min (caminho de carro)";
     info.classList.remove("hidden");
     setMsg("destMsg", "Rota traçada em vermelho. Confira sempre as placas e as restrições da via.", "ok");
     window.scrollTo(0, 0);
   }).catch(function () {
-    setMsg("destMsg", "Sem internet ou serviço indisponível. Tente de novo em instantes.", "err");
+    if (meu !== rotaSeq) return;
+    setMsg("destMsg", "O destino está marcado, mas faltou internet ou o serviço de rotas está indisponível. Tente de novo.", "err");
   });
 }
 

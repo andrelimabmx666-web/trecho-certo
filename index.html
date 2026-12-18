@@ -28,8 +28,57 @@
 .sobre-trecho .sobre-dado { flex: 1; background: #164675; padding: 15px 8px; border-radius: 12px; }
 .sobre-trecho .sobre-rodape { color: #b9d9f7; font-size: 12px; margin-top: 24px; }
 
-/* busca de endereço */
-#destInfo { background: #fdeaea; color: #8c1d18; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
+/* ===== barra de pesquisa no topo ===== */
+#searchBar {
+  position: relative;
+  z-index: 2000;
+  background: #ffffff;
+  padding: 8px 10px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.18);
+}
+#searchBar .srow { display: flex; gap: 6px; align-items: stretch; }
+#searchBar .srow input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+}
+#searchBar .srow button { margin: 0; padding: 0 14px; width: auto; }
+#sugList {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 100%;
+  background: #ffffff;
+  border-radius: 0 0 12px 12px;
+  box-shadow: 0 8px 18px rgba(0,0,0,.25);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+#sugList:empty { display: none; }
+#sugList .sug {
+  padding: 10px 12px;
+  border-bottom: 1px solid #eeeeee;
+  font-size: 14px;
+  cursor: pointer;
+}
+#sugList .sug small { display: block; color: #666666; font-size: 12px; margin-top: 2px; }
+#sugList .empty { padding: 12px; color: #666666; font-size: 13px; }
+#destInfo { background: #fdeaea; color: #8c1d18; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+#searchBar #destMsg { margin-top: 8px; margin-bottom: 0; }
+
+/* pino do destino no mapa */
+.pin-wrap { background: transparent; border: 0; }
+.pin {
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0 2px;
+  background: #d32f2f;
+  border: 3px solid #ffffff;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: 0 2px 6px rgba(0,0,0,.45);
+}
 </style>
 </head>
 <body>
@@ -72,6 +121,19 @@
     <button id="btnMyPos">Minha posição</button>
   </div>
 
+  <!-- Barra de pesquisa: digite o endereço e a melhor rota é traçada no mapa -->
+  <div id="searchBar">
+    <div class="srow">
+      <input id="destInput" type="search" maxlength="150" autocomplete="off"
+             placeholder="Para onde? Ex.: Av. Afonso Pena 1000, Uberlândia">
+      <button class="b-green" id="btnDestGo">Ir</button>
+      <button class="b-light" id="btnDestClear" aria-label="Limpar busca">✕</button>
+    </div>
+    <div id="sugList"></div>
+    <div id="destInfo" class="hidden"></div>
+    <div id="destMsg" class="msg hidden"></div>
+  </div>
+
   <div id="map"></div>
   <div class="mapnote">A rota não considera restrições para caminhões. Siga sempre as placas.</div>
 
@@ -94,20 +156,6 @@
       <label for="routeName">Nome da rota</label>
       <input id="routeName" type="text" maxlength="80" placeholder="Ex.: Base até cliente">
       <button class="b-light" id="btnSave" style="width:100%" disabled>Salvar rota</button>
-    </section>
-
-    <!-- Ir para um endereço -->
-    <section class="card">
-      <h2>Ir para um endereço</h2>
-      <p class="hint">Digite o endereço e veja o caminho em vermelho no mapa. É um caminho de carro, não de caminhão.</p>
-      <div id="destInfo" class="hidden"></div>
-      <label for="destInput">Endereço de destino</label>
-      <input id="destInput" type="text" maxlength="150" placeholder="Ex.: Av. Afonso Pena 1000, Uberlândia">
-      <div class="row2">
-        <button class="b-green" id="btnDestGo">Traçar rota</button>
-        <button class="b-light" id="btnDestClear">Limpar</button>
-      </div>
-      <div id="destMsg" class="msg hidden"></div>
     </section>
 
     <!-- Rotas salvas -->
